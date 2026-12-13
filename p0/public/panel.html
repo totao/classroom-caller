@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>班级呼叫器 · 一体机</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0c0f;color:#e9edf2;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .hide{display:none!important}
+  #root{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+
+  /* 待机 */
+  .idle{text-align:center;opacity:.5}
+  .idle .cls{font-size:2.2vw;letter-spacing:.08em;color:#8b97a6}
+  .idle .st{font-size:1.1vw;margin-top:1.2vh;color:#5d6875}
+
+  /* 遮罩 */
+  .overlay{position:fixed;inset:0;background:rgba(6,8,11,.82);display:flex;
+    align-items:center;justify-content:center;z-index:20;animation:fade .18s ease-out}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .card{width:70vw;max-width:1180px;background:#12161b;border:1px solid #232a33;
+    border-radius:1.2vw;padding:3.2vh 3vw 2.6vh;animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+  @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+
+  .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:2.2vh}
+  .head .who{display:flex;align-items:center;gap:1vw;min-width:0}
+  .head .t{font-size:1.5vw;color:#93a1b1;letter-spacing:.04em}
+  .head .t b{color:#dfe6ee;font-weight:600;font-size:1.7vw;letter-spacing:.03em}
+  /* 学科标签 */
+  .head .spill{flex:0 0 auto;font-size:1.4vw;font-weight:600;color:#8fd3ff;letter-spacing:.08em;
+    background:#0e2a3d;border:1px solid #1d4a68;border-radius:.5vw;padding:.45vh 1vw;line-height:1}
+  .head .spill.none{color:#6b7887;background:#1a1f26;border-color:#2c3542}
+  .head .retry{font-size:1.3vw;color:#f5a524;border:1px solid #6b4a12;background:#2a1f08;
+    padding:.4vh .9vw;border-radius:.5vw}
+
+  .names{display:flex;flex-wrap:wrap;gap:1.4vw;margin:1.4vh 0 2.4vh}
+  .name{position:relative;padding:2.2vh 2.6vw;border-radius:1vw;border:1px solid #2c3542;
+    background:#1a1f26;font-size:3.6vw;font-weight:500;letter-spacing:.03em;line-height:1.1;
+    cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
+  .name:active{transform:scale(.97)}
+  .name .sub{display:block;font-size:1.05vw;font-weight:400;color:#7b8896;margin-top:.8vh;letter-spacing:.02em}
+  .name.done{background:#10241a;border-color:#2c6b45;color:#5ad08a}
+  .name.done .sub{color:#3f8a5e}
+
+  .msg{font-size:2.4vw;color:#dfe6ee;letter-spacing:.02em;line-height:1.4}
+  .msg.placeholder{color:#5d6875}
+
+  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:3vh;
+    padding-top:1.8vh;border-top:1px solid #1d232b;font-size:1.15vw;color:#6b7887}
+
+  /* 待办角标 */
+  .badge{position:fixed;right:2vw;bottom:2vh;display:flex;align-items:center;gap:.6vw;
+    background:#1a1f26;border:1px solid #2c3542;border-radius:3vw;padding:.9vh 1.4vw;
+    font-size:1.1vw;color:#c3ccd8;cursor:pointer;z-index:30;transition:opacity .2s}
+  .badge.zero{opacity:.28}
+  .badge .n{min-width:1.8vw;height:1.8vw;border-radius:1vw;background:#f5a524;color:#1a1206;
+    font-weight:600;font-size:1vw;display:flex;align-items:center;justify-content:center;padding:0 .4vw}
+  .badge.zero .n{background:#39424e;color:#8b97a6}
+
+  /* 待办面板 */
+  .todo{position:fixed;inset:0;background:rgba(6,8,11,.86);z-index:40;display:flex;
+    align-items:center;justify-content:center}
+  .todo .box{width:52vw;max-height:78vh;overflow:auto;background:#12161b;border:1px solid #232a33;
+    border-radius:1vw;padding:2.6vh 2.2vw}
+  .todo h2{margin:0 0 2vh;font-size:1.5vw;font-weight:500;color:#c3ccd8}
+  .todo .item{border:1px solid #1d232b;border-radius:.6vw;padding:1.4vh 1.2vw;margin-bottom:1vh;
+    display:flex;justify-content:space-between;align-items:center;gap:1vw}
+  .todo .item .l{flex:1}
+  .todo .item .n{font-size:1.5vw;font-weight:500}
+  .todo .item .m{font-size:1vw;color:#7b8896;margin-top:.6vh;display:flex;align-items:center;gap:.6vw;flex-wrap:wrap}
+  .todo .item .m .spill{flex:0 0 auto;font-size:.85vw;font-weight:600;color:#8fd3ff;background:#0e2a3d;
+    border:1px solid #1d4a68;border-radius:.3vw;padding:.22vh .5vw;line-height:1;letter-spacing:.06em}
+  .todo .item .m .spill.none{color:#6b7887;background:#1a1f26;border-color:#2c3542}
+  .todo .item .m .tn{color:#aab6c4}
+  .todo .item .t{font-size:.95vw;color:#5d6875}
+  .todo .item button{padding:.9vh 1.6vw;border-radius:.5vw;border:1px solid #2c6b45;
+    background:#10241a;color:#5ad08a;font-size:1vw;font-family:inherit;cursor:pointer}
+  .todo .close{margin-top:1.6vh;text-align:center;color:#7b8896;font-size:1vw;cursor:pointer}
+
+  .hintbar{position:fixed;left:50%;top:1.6vh;transform:translateX(-50%);background:#2a1f08;
+    border:1px solid #6b4a12;color:#f5a524;font-size:.95vw;padding:.7vh 1.2vw;border-radius:.5vw;
+    z-index:50;cursor:pointer}
+  .clock{position:fixed;left:2vw;bottom:2vh;font-size:1vw;color:#39424e;letter-spacing:.04em}
+  .errbox{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:1.4vh;color:#f87171;font-size:1.4vw;text-align:center;padding:4vw}
+  /* 一体机绑定:链接参数被网关/聊天客户端吞掉时,可直接在此输入密钥 */
+  .bindbox{width:56vw;max-width:900px;background:#12161b;border:1px solid #232a33;
+    border-radius:1.2vw;padding:3.2vh 3vw;text-align:center}
+  .bindbox .bt{font-size:2.2vw;color:#e9edf2;margin-bottom:1.2vh}
+  .bindbox .bs{font-size:1.05vw;color:#8b97a6;line-height:1.6;margin-bottom:2.4vh}
+  .bindbox .be{font-size:1.05vw;color:#f87171;margin-bottom:1.6vh;line-height:1.5}
+  .bindbox input{width:100%;font-size:1.5vw;letter-spacing:.06em;user-select:text;
+    font-family:ui-monospace,Menlo,Consolas,monospace;padding:1.4vh 1vw;border-radius:.6vw;
+    border:1px solid #2c3542;background:#0a0c0f;color:#e9edf2;outline:none;text-align:center}
+  .bindbox input:focus{border-color:#3a7bd5}
+  .bindbox button{margin-top:1.8vh;width:100%;font-size:1.4vw;padding:1.4vh 0;
+    border-radius:.6vw;border:1px solid #2c6b45;background:#10241a;color:#5ad08a;
+    font-family:inherit;cursor:pointer}
+  .bindbox button:disabled{opacity:.5;cursor:default}
+  .bindbox .bh{margin-top:2.2vh;font-size:.78vw;color:#3d4652;word-break:break-all;line-height:1.5}
+  .bindbox .bl{margin-top:1.4vh;font-size:.85vw;color:#5d6875;cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="root"><div class="idle"><div class="cls" id="idleCls">— —</div><div class="st">呼叫器已就绪</div></div></div>
+<div class="clock" id="clock"></div>
+<div class="badge zero hide" id="badge"><span class="n" id="badgeN">0</span><span>待处理</span></div>
+<div class="hintbar" id="audioHint">点击屏幕任意位置启用提示音</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // key 三级来源:?key= > #key=(hash 不参与 HTTP 请求,不会被网关/聊天客户端剥离) > 本机已绑定记录。
+  // 一体机只需绑定一次,之后即使启动链接里参数被吞掉,也能从 localStorage 自动恢复。
+  var STORE_KEY = 'caller_device_key';
+  var STORE_SC = 'caller_sharecode';
+  var qs = new URLSearchParams(location.search);
+  var hashQs = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  var KEY = qs.get('key') || hashQs.get('key') || '';
+  try { KEY = KEY || localStorage.getItem(STORE_KEY) || ''; } catch (e) {}
+  try { if (KEY) localStorage.setItem(STORE_KEY, KEY); } catch (e) {}
+
+  // 托管平台网关要求每个请求都带 sharecode。不能只依赖它种的 cookie:
+  // 新设备/新 profile 上 cookie 可能不生效,API 会收到 403 的 HTML 页,
+  // 前端 JSON 解析就会抛 "unexpected token"。所以每个请求显式带上。
+  var SC = qs.get('sharecode') || '';
+  try { SC = SC || localStorage.getItem(STORE_SC) || ''; } catch (e) {}
+  try { if (SC) localStorage.setItem(STORE_SC, SC); } catch (e) {}
+  function withSC(path) {
+    if (!SC) return path;
+    return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(SC);
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('root');
+
+  var state = { cls: null, active: [], audio: null, viewedTodo: false, lastRangId: null, es: null };
+
+  // ------------------------------------------------ 提示音
+  // 主用系统中文语音播报(Web Speech API,不需要任何音频文件),
+  // 语音不可用时回退到 WebAudio 合成的"叮咚",保证一定能听见。
+  var VOICE_TEXT = '有新的班级提示，请注意';
+  var PRE_CHIME = true;   // 播报前先来一声短提示音,把注意力拉过来;不需要就改成 false
+
+  function initAudio() {
+    if (state.audio) {
+      if (state.audio.state === 'suspended') state.audio.resume();
+    } else {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        state.audio = new Ctx();
+        $('audioHint').classList.add('hide');
+      } catch (e) { /* 不支持就静默 */ }
+    }
+    primeSpeech();
+    // 解锁前收到的呼叫只有画面没声音,这里补播一次,避免"屏幕弹了但没听见"
+    if (pendingRing && unlocked()) {
+      var t = pendingRing;
+      pendingRing = null;
+      setTimeout(function () { alertOnce(t); }, 260);
+    }
+  }
+
+  function chime(times) {
+    var ac = state.audio;
+    if (!ac || ac.state !== 'running') { $('audioHint').classList.remove('hide'); return; }
+    var t0 = ac.currentTime;
+    for (var i = 0; i < times; i++) {
+      (function (i) {
+        var off = i * 0.46;
+        var o = ac.createOscillator();
+        var g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(i === times - 1 ? 1318.5 : 880, t0 + off);
+        g.gain.setValueAtTime(0, t0 + off);
+        g.gain.linearRampToValueAtTime(0.45, t0 + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0008, t0 + off + 0.4);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0 + off); o.stop(t0 + off + 0.44);
+      })(i);
+    }
+  }
+
+  // 选一个中文语音:优先本地语音(不用联网、无延迟),其次女声,声音更接近校园广播
+  function pickVoice() {
+    var ss = window.speechSynthesis;
+    if (!ss || !ss.getVoices) return null;
+    var vs = ss.getVoices() || [];
+    var zh = vs.filter(function (v) {
+      return /^zh/i.test(v.lang || '') || /Chinese|中文|普通话|Huihui|Yaoyao|Xiaoxiao|Kangkang/i.test(v.name || '');
+    });
+    if (!zh.length) return null;
+    var local = zh.filter(function (v) { return v.localService === true; });
+    var pool = local.length ? local : zh;
+    var nice = pool.filter(function (v) { return /Natural|Xiaoxiao|Huihui|Yaoyao|Female|女/i.test(v.name || ''); });
+    return (nice.length ? nice : pool)[0];
+  }
+
+  // Chrome 要求先有一次用户手势才能出声,这里用一条静音语音把引擎预热
+  // Chrome 要求先有一次用户手势才能出声,这里用一条静音语音把引擎预热
+  var speechPrimed = false;
+  function primeSpeech() {
+    var ss = window.speechSynthesis;
+    if (!ss || speechPrimed) return;
+    speechPrimed = true;
+    try {
+      if (ss.paused) ss.resume();
+      var u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      u.lang = 'zh-CN';
+      ss.speak(u);
+    } catch (e) {}
+  }
+
+  function speak(text) {
+    var ss = window.speechSynthesis;
+    if (!ss) return false;
+    try {
+      ss.cancel();                      // 新呼叫打断上一段播报
+      var u = new SpeechSynthesisUtterance(text);
+      var v = pickVoice();
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : 'zh-CN';
+      u.rate = 0.95;                    // 略慢,教室里有回声时更清楚
+      u.pitch = 1.05;
+      u.volume = 1;
+      ss.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // 一次完整提醒:提示音(可选)+ 语音播报;语音不可用时只响提示音
+  var pendingRing = null;   // 还没解锁音频时收到的提醒,解锁后补播
+
+  function unlocked() {
+    return (state.audio && state.audio.state === 'running') || speechPrimed;
+  }
+
+  function alertOnce(text) {
+    if (!unlocked()) {
+      pendingRing = text;
+      $('audioHint').classList.remove('hide');
+      return;
+    }
+    var canSpeak = !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    if (PRE_CHIME || !canSpeak) chime(2);
+    if (!canSpeak) return;
+    setTimeout(function () { speak(text); }, PRE_CHIME ? 560 : 0);
+  }
+
+  // ------------------------------------------------ 数据
+  function api(path, opts) {
+    return fetch(withSC(path), opts).then(function (r) {
+      return r.text().then(function (txt) {
+        var d;
+        try { d = JSON.parse(txt); } catch (e) {
+          throw new Error(r.status === 403
+            ? '访问被网关拒绝(403)：链接缺少 sharecode，请重新打开完整链接'
+            : '服务器返回了非 JSON 内容(HTTP ' + r.status + ')');
+        }
+        if (!r.ok) throw new Error(d.error || 'error');
+        return d;
+      });
+    });
+  }
+
+  function hhmm(ts) {
+    var d = new Date(ts);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  function dead(msg) {
+    root.innerHTML = '<div class="errbox"><div>' + esc(msg) + '</div>' +
+      '<div style="font-size:1vw;color:#5d6875">请检查设备密钥或联系管理员</div>' +
+      '<div style="font-size:.8vw;color:#3d4652;margin-top:1.2em;word-break:break-all">当前地址：' +
+      esc(location.href) + '</div>' +
+      '<div class="bl" id="rebind">重新绑定设备密钥</div></div>';
+    $('rebind').onclick = function () { showBind(); };
+  }
+
+  // 缺少密钥 / 密钥失效时,直接在屏幕上完成绑定(一体机多为触摸屏,输入一次即可)
+  function showBind(errMsg) {
+    root.innerHTML =
+      '<div class="bindbox">' +
+      '<div class="bt">一体机绑定</div>' +
+      '<div class="bs">首次使用请输入本班设备密钥（32 位）<br>输入一次后本机会自动记住，之后开机无需再输</div>' +
+      (errMsg ? '<div class="be">' + esc(errMsg) + '</div>' : '') +
+      '<input id="keyInput" type="text" autocomplete="off" spellcheck="false" ' +
+      'placeholder="粘贴 32 位设备密钥" value="' + esc(KEY) + '">' +
+      '<button id="keyBtn">绑定并启动</button>' +
+      '<div class="bh">当前地址：' + esc(location.href) + '</div>' +
+      '</div>';
+    var input = $('keyInput'), btn = $('keyBtn');
+    function submit() {
+      var v = (input.value || '').trim();
+      if (!/^[0-9a-fA-F]{32}$/.test(v)) {
+        showBind('密钥格式不对：应为 32 位字母数字，请重新粘贴');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '正在验证…';
+      api('/api/panel/state?key=' + encodeURIComponent(v))
+        .then(function (d) {
+          if (!d.class) throw new Error('密钥无效');
+          KEY = v;
+          try { localStorage.setItem(STORE_KEY, v); } catch (e) {}
+          connect();
+        })
+        .catch(function (e) {
+          showBind('连接失败：' + e.message + '（请确认网络正常、密钥正确）');
+        });
+    }
+    btn.onclick = submit;
+    input.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
+    try { input.focus(); } catch (e) {}
+  }
+
+  // ------------------------------------------------ 渲染
+  function current() {
+    return state.active.filter(function (c) { return c.status === 'showing'; })[0] || null;
+  }
+
+  function pending() {
+    return state.active.filter(function (c) { return c.status === 'showing' || c.status === 'overdue'; });
+  }
+
+  function render() {
+    var c = current();
+    var list = pending();
+
+    var badge = $('badge');
+    var overdue = state.active.filter(function (x) { return x.status === 'overdue'; }).length;
+    $('badgeN').textContent = String(overdue);
+    badge.classList.toggle('hide', overdue === 0);
+
+    if (!c) {
+      root.innerHTML = '<div class="idle"><div class="cls">' +
+        esc(state.cls ? state.cls.name : '') + '</div><div class="st">呼叫器已就绪</div></div>';
+      state.lastRangId = null;
+      return;
+    }
+
+    var ov = document.querySelector('.overlay');
+    if (!ov || ov.dataset.id !== c.id) {
+      closeOverlay();
+      renderCard(c);
+      if (state.lastRangId !== c.id) {
+        state.lastRangId = c.id;
+        alertOnce(c.retryCount > 0
+          ? VOICE_TEXT + '，这是第 ' + (c.retryCount + 1) + ' 次提醒'
+          : VOICE_TEXT);
+      }
+    } else {
+      updateCard(c);
+    }
+  }
+
+  // 学科 + 老师，一体机上一眼看清是谁、什么课
+  function whoHTML(c) {
+    var sub = c.subject || c.teacherSubject || '';
+    var name = c.teacher || '老师';
+    var h = '<span class="spill' + (sub ? '' : ' none') + '">' + esc(sub || '未标学科') + '</span>';
+    h += '<span class="t"><b>' + esc(name) + '</b></span>';
+    return h;
+  }
+
+  function renderCard(c) {
+    var ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.dataset.id = c.id;
+    ov.innerHTML =
+      '<div class="card">' +
+      '<div class="head"><span class="who">' + whoHTML(c) +
+      '</span>' +
+      '<span class="retry' + (c.retryCount ? '' : ' hide') + '">第 ' + (c.retryCount + 1) + ' 次提醒</span></div>' +
+      '<div class="names" id="nameBox"></div>' +
+      '<div class="msg">' + esc(c.message) + '</div>' +
+      '<div class="foot"><span>点击自己的名字确认,收到请尽快前往</span>' +
+      '<span id="countdown">90 秒后自动收起</span></div>' +
+      '</div>';
+    root.appendChild(ov);
+    updateCard(c);
+  }
+
+  function updateCard(c) {
+    var box = document.getElementById('nameBox');
+    if (!box) return;
+    box.innerHTML = '';
+    c.students.forEach(function (s) {
+      var done = (c.acks || []).some(function (a) { return a.studentId === s.id; });
+      var b = document.createElement('div');
+      b.className = 'name' + (done ? ' done' : '');
+      b.innerHTML = esc(s.name) + '<span class="sub">' + (done ? '已确认' : '点击确认') + '</span>';
+      if (!done) b.onclick = function () { ack(c.id, s.id, b); };
+      box.appendChild(b);
+    });
+  }
+
+  function closeOverlay() {
+    var ov = document.querySelector('.overlay');
+    if (ov) ov.remove();
+  }
+
+  function ack(callId, studentId, btn) {
+    btn.classList.add('done');
+    btn.innerHTML = btn.innerHTML.replace('点击确认', '已确认');
+    api('/api/calls/' + callId + '/ack?key=' + encodeURIComponent(KEY), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentId: studentId })
+    }).then(function (res) {
+      if (res.call && res.call.status === 'acked') closeOverlay();
+    }).catch(function () {
+      btn.classList.remove('done');
+      btn.innerHTML = btn.innerHTML.replace('已确认', '点击确认');
+    });
+  }
+
+  // ------------------------------------------------ 待办面板
+  function toggleTodo() {
+    var exist = document.querySelector('.todo');
+    if (exist) { exist.remove(); return; }
+    var list = state.active.filter(function (c) { return c.status === 'overdue'; });
+    if (!list.length) return;
+    var box = document.createElement('div');
+    box.className = 'todo';
+    var html = '<div class="box"><h2>待处理呼叫 · ' + list.length + ' 条</h2>';
+    list.forEach(function (c) {
+      var unacked = c.students.filter(function (s) {
+        return !(c.acks || []).some(function (a) { return a.studentId === s.id; });
+      });
+      unacked.forEach(function (s) {
+        html += '<div class="item"><div class="l"><div class="n">' + esc(s.name) + '</div>' +
+          '<div class="m"><span class="spill' + ((c.subject || c.teacherSubject) ? '' : ' none') + '">' +
+            esc(c.subject || c.teacherSubject || '未标学科') + '</span>' +
+            '<span class="tn">' + esc(c.teacher || '老师') + '</span> · ' + esc(c.message) + '</div></div>' +
+          '<div class="t">' + hhmm(c.createdAt) + '</div>' +
+          '<button data-call="' + c.id + '" data-stu="' + s.id + '">我看到了</button></div>';
+      });
+    });
+    html += '<div class="close" id="todoClose">关闭</div></div>';
+    box.innerHTML = html;
+    document.body.appendChild(box);
+    box.querySelectorAll('button[data-call]').forEach(function (b) {
+      b.onclick = function () {
+        ack(b.getAttribute('data-call'), b.getAttribute('data-stu'), b);
+        b.textContent = '已确认';
+        b.disabled = true;
+      };
+    });
+    document.getElementById('todoClose').onclick = function () { box.remove(); };
+    box.onclick = function (e) { if (e.target === box) box.remove(); };
+  }
+
+  // ------------------------------------------------ 连接
+  function apply(data) {
+    state.cls = data.class || state.cls;
+    state.active = data.active || [];
+    render();
+  }
+
+  function connect() {
+    if (!KEY) return showBind();
+    if (state.es) { try { state.es.close(); } catch (e) {} state.es = null; }
+    api('/api/panel/state?key=' + encodeURIComponent(KEY))
+      .then(function (d) {
+        root.innerHTML = '';   // 清掉绑定界面,避免残留在弹窗下面
+        apply(d);
+        var es = new EventSource(withSC('/api/panel/stream?key=' + encodeURIComponent(KEY)));
+        state.es = es;
+        es.addEventListener('state', function (ev) {
+          try { apply(JSON.parse(ev.data)); } catch (e) {}
+        });
+        es.addEventListener('error', function () { /* EventSource 自带重连 */ });
+      })
+      .catch(function (e) { showBind('连接失败：' + e.message); });
+  }
+
+  // ------------------------------------------------ 事件
+  document.addEventListener('pointerdown', initAudio, { once: false });
+  $('audioHint').onclick = initAudio;
+  $('badge').onclick = toggleTodo;
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'F11' || e.key === 'Escape') e.preventDefault();
+  });
+
+  setInterval(function () {
+    $('clock').textContent = hhmm(Date.now());
+  }, 1000);
+
+  // 每 30 秒兜底刷新一次(SSE 断了也不会彻底失联)
+  setInterval(function () {
+    if (!KEY) return;
+    api('/api/panel/state?key=' + encodeURIComponent(KEY)).then(apply).catch(function () {});
+  }, 30000);
+
+  connect();
+})();
+</script>
+</body>
+</html>

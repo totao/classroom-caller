@@ -1,0 +1,13 @@
+# 运行期数据：含班级、学生、账号与设备密钥，禁止入库
+p0/db.json
+p0/db.json.bak-*
+p0/secret.key
+p0/ops/install.zip
+p0/ops/install/kiosk-初一4班.bat
+docs/初一4班-安装与现场测试计划.md
+
+# 本地/平台文件
+.DS_Store
+.workbuddy/
+*.genie
+node_modules/

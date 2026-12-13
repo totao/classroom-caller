@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>班级呼叫器</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  :root{
+    --bg:#f5f6f7; --card:#fff; --fg:#14171a; --sub:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-soft:#eff6ff; --ok:#15803d; --ok-soft:#f0fdf4;
+    --warn:#b45309; --warn-soft:#fffbeb; --danger:#b91c1c; --danger-soft:#fef2f2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1113; --card:#181a1d; --fg:#e8eaed; --sub:#9aa0a6; --line:#2a2d31;
+      --brand:#60a5fa; --brand-soft:#16233a; --ok:#4ade80; --ok-soft:#12251a;
+      --warn:#fbbf24; --warn-soft:#2a2211; --danger:#f87171; --danger-soft:#2a1414; }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.5}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px}
+  .hide{display:none!important}
+
+  /* 登录 / 首次改密 */
+  #login,#forcePwd{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .login-box{width:100%;max-width:340px}
+  .login-box h1{font-size:22px;margin:0 0 4px;font-weight:600}
+  .login-box p{color:var(--sub);font-size:13px;margin:0 0 28px}
+  label{display:block;font-size:12px;color:var(--sub);margin:0 0 6px}
+  input,textarea,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;
+    background:var(--card);color:var(--fg);font-size:16px;font-family:inherit;outline:none;-webkit-appearance:none;appearance:none}
+  input:focus,textarea:focus,select:focus{border-color:var(--brand)}
+  .btn{width:100%;padding:13px;border:0;border-radius:10px;background:var(--brand);color:#fff;
+    font-size:16px;font-weight:500;font-family:inherit;cursor:pointer}
+  .btn:disabled{opacity:.4}
+  .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+  .field{margin-bottom:16px}
+  .err{color:var(--danger);font-size:13px;min-height:18px;margin-top:8px}
+
+  /* 顶部 */
+  header{position:sticky;top:0;z-index:10;background:var(--bg);padding:14px 0 10px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .top .right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  .top .who{font-size:13px;color:var(--sub)}
+  .top .who b{color:var(--fg);font-weight:500}
+  .tabs{display:flex;gap:6px;margin-top:14px;background:var(--line);padding:3px;border-radius:10px}
+  .tabs button{flex:1;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--sub);
+    font-size:14px;font-family:inherit;cursor:pointer}
+  .tabs button.on{background:var(--card);color:var(--fg);font-weight:500}
+  .cls-tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+  .cls-tabs::-webkit-scrollbar{display:none}
+  .cls-tabs button{flex:0 0 auto;padding:7px 14px;border:1px solid var(--line);border-radius:20px;
+    background:var(--card);color:var(--sub);font-size:13.5px;font-family:inherit;cursor:pointer}
+  .cls-tabs button.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:500}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:5px;vertical-align:middle}
+  .dot.live{background:var(--ok)} .dot.off{background:var(--sub)}
+
+  /* 学生 */
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+  .stu{padding:12px 4px;border:1px solid var(--line);border-radius:10px;background:var(--card);
+    font-size:14px;text-align:center;cursor:pointer;position:relative;overflow:hidden}
+  .stu.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand);font-weight:500}
+  .stu .no{position:absolute;top:2px;left:5px;font-size:10px;color:var(--sub);opacity:.6}
+  .stu.on .no{color:var(--brand)}
+
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px}
+  .chip{padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);
+    font-size:13px;color:var(--sub);cursor:pointer}
+  .chip.on{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+
+  .hint{font-size:12.5px;color:var(--sub);margin:10px 0 0;line-height:1.6}
+  .hint b{color:var(--warn);font-weight:500}
+
+  /* 本条通知的身份条：学科 + 老师，会显示在班级大屏上 */
+  .sender{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 0;
+    padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--brand-soft)}
+  .sender.hide{display:none}
+  .sender .lbl{font-size:12.5px;color:var(--sub)}
+  .sender .spill{font-size:13px;font-weight:600;color:var(--brand);background:var(--card);
+    border:1px solid var(--brand);border-radius:6px;padding:2px 9px;line-height:1.5}
+  .sender .sn{font-size:13.5px;color:var(--fg);font-weight:500}
+  .sender select{width:auto;min-width:96px;padding:5px 8px;font-size:13.5px;border-radius:8px}
+  .sender .warnx{font-size:12.5px;color:var(--warn)}
+
+  /* 底部发送 */
+  .footer{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);
+    border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .footer .inner{max-width:520px;margin:0 auto;display:flex;gap:10px;align-items:center}
+  .footer .info{flex:1;font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .footer .info b{color:var(--fg);font-weight:500}
+  .footer .btn{width:auto;padding:12px 26px;flex:0 0 auto}
+  .footer .btn:disabled{background:var(--line);color:var(--sub)}
+
+  /* 记录 */
+  .call{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:10px}
+  .call .row1{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .call .who{font-weight:500;font-size:15px}
+  .call .msg{color:var(--sub);font-size:13px;margin-top:3px}
+  .call .meta{display:flex;gap:10px;align-items:center;margin-top:9px;font-size:12px;color:var(--sub)}
+  .tag{padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:500}
+  .tag.showing{background:var(--brand-soft);color:var(--brand)}
+  .tag.queued{background:var(--warn-soft);color:var(--warn)}
+  .tag.overdue{background:var(--warn-soft);color:var(--warn)}
+  .tag.acked{background:var(--ok-soft);color:var(--ok)}
+  .tag.closed{background:var(--line);color:var(--sub)}
+  .acts{display:flex;gap:8px;margin-top:10px}
+  .acts button{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;
+    color:var(--fg);font-size:12.5px;font-family:inherit;cursor:pointer}
+  .empty{text-align:center;color:var(--sub);font-size:13.5px;padding:50px 0}
+
+  /* 管理(班级管理员加老师) */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h3{font-size:14px;margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .card h3 .n{font-weight:400;color:var(--sub);font-size:12.5px}
+  .card .field:last-of-type{margin-bottom:12px}
+  .trow{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .trow:last-child{border-bottom:0}
+  .trow .nm{flex:1;min-width:0}
+  .trow .nm b{font-size:14.5px;font-weight:500}
+  .trow .nm .u{display:block;font-size:12px;color:var(--sub);font-family:ui-monospace,Menlo,monospace;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .trow .ops{display:flex;gap:6px;flex:0 0 auto}
+  .mini{padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:transparent;
+    color:var(--fg);font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap}
+  .mini.danger{color:var(--danger)}
+  .pill{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;margin-left:6px;font-weight:500}
+  .pill.adm{background:var(--ok-soft);color:var(--ok)}
+  .pill.init{background:var(--warn-soft);color:var(--warn)}
+  .sub-pill{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;
+    background:var(--brand-soft);color:var(--brand);margin-left:6px}
+
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#000c;color:#fff;
+    padding:10px 18px;border-radius:10px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="login-box">
+    <h1>班级呼叫器</h1>
+    <p>老师端</p>
+    <div class="field">
+      <label>用户名</label>
+      <input id="uname" type="text" placeholder="如 wangli" autocomplete="username" autocapitalize="none" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input id="pwd" type="password" placeholder="初始密码 YOUR_INIT_PASSWORD" autocomplete="current-password">
+    </div>
+    <button class="btn" id="loginBtn">登录</button>
+    <div class="err" id="loginErr"></div>
+    <p class="hint" style="margin-top:16px">账号由班级管理员或系统管理员分配</p>
+  </div>
+</div>
+
+<div id="forcePwd" class="hide">
+  <div class="login-box">
+    <h1>先设置新密码</h1>
+    <p>当前用的是初始密码，改完才能发起呼叫</p>
+    <div class="field">
+      <label>原密码（初始密码）</label>
+      <input id="fpOld" type="password" autocomplete="current-password">
+    </div>
+    <div class="field">
+      <label>新密码</label>
+      <input id="fpNew" type="password" placeholder="至少 6 位" autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label>再输一次</label>
+      <input id="fpNew2" type="password" autocomplete="new-password">
+    </div>
+    <button class="btn" id="fpBtn">保存并继续</button>
+    <div class="err" id="fpErr"></div>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <div class="wrap">
+      <div class="top">
+        <span class="who">已经登录 <b id="whoami"></b></span>
+        <span class="right">
+          <span class="who" id="connState">连接中…</span>
+          <button class="mini" id="logoutBtn">退出</button>
+        </span>
+      </div>
+      <div class="cls-tabs" id="clsTabs"></div>
+      <div class="tabs">
+        <button data-tab="send" class="on">发呼叫</button>
+        <button data-tab="log">记录</button>
+        <button data-tab="admin" id="adminTab" class="hide">管理</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="tab-send">
+      <div class="sender" id="senderBar"></div>
+      <div class="grid" id="stuGrid"></div>
+      <label>呼叫内容</label>
+      <div class="chips" id="chips"></div>
+      <input id="msg" maxlength="60" placeholder="请到教师办公室">
+      <p class="hint" id="modeHint"></p>
+    </section>
+
+    <section id="tab-log" class="hide">
+      <div id="logList"></div>
+    </section>
+
+    <section id="tab-admin" class="hide">
+      <div class="card">
+        <h3>添加本班老师</h3>
+        <p class="hint" id="admTip" style="margin:0 0 12px">你是本班班级管理员。填好姓名和学科，把下面生成的登录名和初始密码发给对方即可。</p>
+        <div class="field"><label>姓名</label><input id="ntName" placeholder="如 李强"></div>
+        <div class="field"><label>任教学科</label><select id="ntSub"></select></div>
+        <div class="field"><label>登录名（留空自动生成）</label><input id="ntUser" autocapitalize="none" spellcheck="false" placeholder="如 liqiang"></div>
+        <div class="field"><label>初始密码（留空默认 YOUR_INIT_PASSWORD）</label><input id="ntPwd" placeholder="至少 6 位"></div>
+        <button class="btn" id="ntAdd">添加老师</button>
+      </div>
+      <div class="card">
+        <h3>本班老师 <span class="n" id="ntCount"></span></h3>
+        <div id="ntList"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="footer" id="footer">
+    <div class="inner">
+      <div class="info" id="selInfo">未选择学生</div>
+      <button class="btn" id="sendBtn" disabled>发送呼叫</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'caller.token';
+  // 托管平台网关要求每个请求带 sharecode,不能只依赖 cookie(新设备可能不生效,
+  // 否则 API 会返回 403 的 HTML 页,前端解析 JSON 就报 unexpected token)
+  var STORE_SC = 'caller.sharecode';
+  var _q = new URLSearchParams(location.search);
+  var SHARECODE = _q.get('sharecode') || '';
+  try { SHARECODE = SHARECODE || localStorage.getItem(STORE_SC) || ''; } catch (e) {}
+  try { if (SHARECODE) localStorage.setItem(STORE_SC, SHARECODE); } catch (e) {}
+  function withSC(path) {
+    if (!SHARECODE) return path;
+    return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(SHARECODE);
+  }
+  var state = {
+    token: localStorage.getItem(TOKEN_KEY) || '',
+    teacher: null,
+    classes: [],
+    classId: '',
+    students: [],
+    selected: new Set(),
+    msg: '',
+    calls: [],
+    isBreak: true,
+    tab: 'send',
+    es: null,
+    subjects: [],
+    callSubject: '',
+    admClassId: '',
+    needPwd: false
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var CHIPS = ['请到教师办公室', '来拿作业本', '改错', '交一下作业', '来一下教室门口'];
+
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.classList.remove('on'); }, 1800);
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = opts.headers || {};
+    headers['Content-Type'] = 'application/json';
+    // 用自定义头传令牌:托管平台的反代可能注入并覆盖标准 Authorization 头
+    if (state.token) headers['X-Caller-Token'] = state.token;
+    return fetch(withSC(path), {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      if (r.status === 401) {
+        logout('登录状态已失效,请重新登录');
+        throw new Error('登录状态已失效,请重新登录');
+      }
+      return r.text().then(function (txt) {
+        var data;
+        try { data = JSON.parse(txt); } catch (e) {
+          throw new Error(r.status === 403
+            ? '访问被网关拒绝(403)：链接缺少 sharecode，请重新打开完整链接'
+            : '服务器返回了非 JSON 内容(HTTP ' + r.status + ')');
+        }
+        if (!r.ok) {
+          // 服务端因为"还是初始密码"拒绝时,直接把改密页顶上来,别再让用户猜
+          if (r.status === 403 && /初始密码/.test(data.error || '')) {
+            state.needPwd = true;
+            $('app').classList.add('hide');
+            $('forcePwd').classList.remove('hide');
+          }
+          throw new Error(data.error || '请求失败');
+        }
+        return data;
+      });
+    });
+  }
+
+  function hhmm(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  // ------------------------------------------------ 登录
+  function login() {
+    var uname = $('uname').value.trim();
+    var pwd = $('pwd').value;
+    if (!uname) { $('loginErr').textContent = '请输入用户名'; return; }
+    $('loginErr').textContent = '';
+    $('loginBtn').disabled = true;
+    api('/api/login', { method: 'POST', body: { username: uname, password: pwd } })
+      .then(function (res) {
+        state.token = res.token;
+        localStorage.setItem(TOKEN_KEY, res.token);
+        localStorage.setItem('caller.uname', uname);
+        $('loginErr').textContent = '';
+        boot();
+      })
+      .catch(function (e) { $('loginErr').textContent = e.message; })
+      .then(function () { $('loginBtn').disabled = false; });
+  }
+
+  function logout(msg) {
+    localStorage.removeItem(TOKEN_KEY);
+    state.token = '';
+    state.needPwd = false;
+    // 换账号登录时必须清干净,否则会残留上一个账号的班级/学生,
+    // 还会拿旧 classId 去请求,直接被 403 打回
+    state.classId = '';
+    state.students = [];
+    state.calls = [];
+    state.selected.clear();
+    state.admClassId = '';
+    if (state.es) { state.es.close(); state.es = null; }
+    $('stuGrid') && ($('stuGrid').innerHTML = '');
+    $('logList') && ($('logList').innerHTML = '');
+    renderSel();
+    $('app').classList.add('hide');
+    $('forcePwd').classList.add('hide');
+    $('login').classList.remove('hide');
+    $('loginErr').textContent = msg || '';
+    $('uname').value = localStorage.getItem('caller.uname') || '';
+    $('pwd').value = '';
+    if (msg) setTimeout(function () { $('pwd').focus(); }, 100);
+  }
+
+  // ------------------------------------------------ 启动
+  function boot() {
+    api('/api/me').then(function (res) {
+      state.teacher = res.user;
+      state.classes = res.classes;
+      state.isBreak = res.isBreak;
+      state.subjects = res.subjects || [];
+      $('whoami').textContent = res.user.name + (res.user.subject ? ' · ' + res.user.subject : '');
+
+      // 初始密码:先改密,其它功能服务端也拦着
+      if (res.user.mustChangePwd) {
+        state.needPwd = true;
+        $('login').classList.add('hide');
+        $('app').classList.add('hide');
+        $('forcePwd').classList.remove('hide');
+        $('fpOld').value = '';
+        $('fpNew').value = '';
+        $('fpNew2').value = '';
+        $('fpErr').textContent = '';
+        return;
+      }
+      state.needPwd = false;
+      $('forcePwd').classList.add('hide');
+      $('login').classList.add('hide');
+      $('app').classList.remove('hide');
+      if (!state.classId || !pick(res.classes, function (c) { return c.id === state.classId; })) {
+        state.classId = res.classes[0] ? res.classes[0].id : '';
+        state.selected.clear();
+      }
+      // 有管理权限的才显示"管理"入口
+      var canAdmin = res.user.role === 'admin' || (res.user.adminClassIds || []).length > 0;
+      $('adminTab').classList.toggle('hide', !canAdmin);
+      if (!canAdmin && state.tab === 'admin') state.tab = 'send';
+      if (!state.callSubject) state.callSubject = res.user.subjectId || '';
+      renderSender();
+      renderClasses();
+      loadStudents();
+      loadCalls();
+      connectSSE();
+    }).catch(function (e) {
+      if (state.token) logout(e.message || '登录失败,请重试');
+    });
+  }
+
+  // ------------------------------------------------ 首次改密
+  function submitForcePwd() {
+    var o = $('fpOld').value, n = $('fpNew').value, n2 = $('fpNew2').value;
+    if (!o) { $('fpErr').textContent = '请输入原密码（初始密码）'; return; }
+    if (n.length < 6) { $('fpErr').textContent = '新密码至少 6 位'; return; }
+    if (n !== n2) { $('fpErr').textContent = '两次输入不一致'; return; }
+    $('fpErr').textContent = '';
+    $('fpBtn').disabled = true;
+    api('/api/me/password', { method: 'POST', body: { oldPassword: o, newPassword: n } })
+      .then(function () {
+        toast('密码已修改');
+        boot();
+      })
+      .catch(function (e) { $('fpErr').textContent = e.message; })
+      .then(function () { $('fpBtn').disabled = false; });
+  }
+
+  function connectSSE() {
+    if (state.es) state.es.close();
+    var es = new EventSource(withSC('/api/stream?token=' + encodeURIComponent(state.token)));
+    state.es = es;
+    es.addEventListener('open', function () { $('connState').textContent = '已连接'; });
+    es.addEventListener('error', function () { $('connState').textContent = '连接中断,重连中…'; });
+    es.addEventListener('state', function (ev) {
+      try {
+        var data = JSON.parse(ev.data);
+        state.calls = data.calls || [];
+        state.isBreak = !!data.isBreak;
+        renderLog();
+        renderModeHint();
+      } catch (e) { /* ignore */ }
+    });
+  }
+
+  // ------------------------------------------------ 渲染
+  function renderClasses() {
+    var box = $('clsTabs');
+    box.innerHTML = '';
+    state.classes.forEach(function (c) {
+      var b = document.createElement('button');
+      b.textContent = c.name;
+      if (c.id === state.classId) b.classList.add('on');
+      b.onclick = function () {
+        if (state.classId === c.id) return;
+        state.classId = c.id;
+        state.selected.clear();
+        renderClasses();
+        loadStudents();
+      };
+      var d = document.createElement('span');
+      d.className = 'dot ' + (c.deviceOnline ? 'live' : 'off');
+      b.appendChild(d);
+      box.appendChild(b);
+    });
+  }
+
+  function loadStudents() {
+    if (!state.classId) {
+      state.students = [];
+      renderStudents();
+      return;
+    }
+    api('/api/classes/' + state.classId + '/students').then(function (res) {
+      state.students = res.students;
+      renderStudents();
+      renderSel();
+    }).catch(function (e) {
+      // 拿不到就清空,别把上一个班/上一个账号的学生留在屏幕上
+      state.students = [];
+      renderStudents();
+      renderSel();
+      toast(e.message);
+    });
+  }
+
+  function renderStudents() {
+    var g = $('stuGrid');
+    g.innerHTML = '';
+    state.students.forEach(function (s) {
+      var d = document.createElement('div');
+      d.className = 'stu' + (state.selected.has(s.id) ? ' on' : '');
+      d.innerHTML = '<span class="no">' + s.seatNo + '</span>' + s.name;
+      d.onclick = function () {
+        if (state.selected.has(s.id)) state.selected.delete(s.id);
+        else state.selected.add(s.id);
+        d.classList.toggle('on');
+        renderSel();
+      };
+      g.appendChild(d);
+    });
+  }
+
+  function renderChips() {
+    var box = $('chips');
+    box.innerHTML = '';
+    CHIPS.forEach(function (t) {
+      var c = document.createElement('div');
+      c.className = 'chip' + (state.msg === t ? ' on' : '');
+      c.textContent = t;
+      c.onclick = function () {
+        state.msg = t;
+        $('msg').value = t;
+        renderChips();
+      };
+      box.appendChild(c);
+    });
+  }
+
+  function renderSel() {
+    var n = state.selected.size;
+    $('selInfo').innerHTML = n ? '已选 <b>' + n + '</b> 人' : '未选择学生';
+    $('sendBtn').disabled = n === 0;
+  }
+
+  // 身份条：这条通知会在班级大屏上显示「学科 + 老师」，学科可临时切换
+  function renderSender() {
+    var bar = $('senderBar');
+    if (!bar) return;
+    var u = state.teacher || {};
+    var subs = state.subjects || [];
+    if (!subs.length) { bar.classList.add('hide'); return; }
+    bar.classList.remove('hide');
+
+    var cur = state.callSubject || '';
+    var myId = u.subjectId || '';
+    var opts = '<option value="">不标学科</option>' + subs.map(function (s) {
+      return '<option value="' + s.id + '"' + (s.id === cur ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+    }).join('');
+
+    bar.innerHTML = '<span class="lbl">大屏显示</span>' +
+      '<select id="subSel">' + opts + '</select>' +
+      '<span class="sn">' + esc(u.name || '') + '</span>' +
+      (myId ? '' : '<span class="warnx">你还未设任教学科，可在此选择</span>');
+
+    $('subSel').onchange = function () { state.callSubject = this.value; };
+  }
+
+  function renderModeHint() {
+    var el = $('modeHint');
+    var cls = state.classes.find(function (c) { return c.id === state.classId; });
+    var base = cls && cls.deviceOnline ? '' : '<b>该班一体机当前离线</b>,呼叫会排队等设备上线。<br>';
+    if (state.isBreak) {
+      el.innerHTML = base + '现在是课间,发送后立即在班级屏幕弹出并响铃;上课时排队的呼叫会在本次课间开始 3 分钟后弹出。';
+    } else {
+      el.innerHTML = base + '现在是上课时段,普通呼叫<b>不会弹窗</b>,只在大屏加角标,到课间开始 3 分钟后自动弹出。需要立刻打断课堂请用「紧急」。';
+    }
+  }
+
+  var STATUS_TEXT = {
+    queued: '排队中 · 课间开始3分钟后弹出',
+    showing: '屏幕显示中',
+    overdue: '待办中 · 未确认',
+    acked: '学生已确认',
+    closed: '已关闭'
+  };
+
+  function renderLog() {
+    var box = $('logList');
+    if (!state.calls.length) {
+      box.innerHTML = '<div class="empty">还没有呼叫记录</div>';
+      return;
+    }
+    box.innerHTML = '';
+    state.calls.forEach(function (c) {
+      var cls = state.classes.find(function (x) { return x.id === c.classId; });
+      var names = c.students.map(function (s) { return s.name; }).join('、');
+      var acked = c.acks ? c.acks.length : 0;
+      var el = document.createElement('div');
+      el.className = 'call';
+      el.innerHTML =
+        '<div class="row1"><span class="who">' + esc(names) + '</span>' +
+        '<span class="tag ' + c.status + '">' + (STATUS_TEXT[c.status] || c.status) + '</span></div>' +
+        '<div class="msg">' + esc(c.message) + '</div>' +
+        '<div class="meta"><span>' + (cls ? cls.name : '') + '</span>' +
+        '<span>' + esc((c.subject || c.teacherSubject || '未标学科') + ' · ' + (c.teacher || '')) + '</span>' +
+        '<span>' + hhmm(c.createdAt) + '</span>' +
+        (c.students.length > 1 ? '<span>确认 ' + acked + '/' + c.students.length + '</span>' : '') +
+        (c.retryCount ? '<span>已重推 ' + c.retryCount + ' 次</span>' : '') +
+        '</div>' +
+        (c.status === 'acked' || c.status === 'closed' ? '' :
+          '<div class="acts">' +
+          '<button data-act="retry" data-id="' + c.id + '">立即重推</button>' +
+          '<button data-act="close" data-id="' + c.id + '">标记已处理</button>' +
+          '</div>');
+      box.appendChild(el);
+    });
+    box.querySelectorAll('button[data-act]').forEach(function (b) {
+      b.onclick = function () { act(b.getAttribute('data-act'), b.getAttribute('data-id')); };
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+
+  function act(kind, id) {
+    api('/api/calls/' + id + '/' + kind, { method: 'POST' })
+      .then(function () { toast(kind === 'retry' ? '已重推' : '已标记处理'); loadCalls(); })
+      .catch(function (e) { toast(e.message); });
+  }
+
+  function loadCalls() {
+    api('/api/calls').then(function (res) {
+      state.calls = res.calls;
+      state.isBreak = res.isBreak;
+      renderLog();
+      renderModeHint();
+    }).catch(function () {});
+  }
+
+  function send() {
+    if (!state.selected.size) return;
+    var msg = $('msg').value.trim() || '请到教师办公室';
+    // 以界面上实际显示的学科为准（避免 state 未同步）
+    var sel = $('subSel');
+    var subId = sel ? sel.value : (state.callSubject || '');
+    $('sendBtn').disabled = true;
+    api('/api/calls', {
+      method: 'POST',
+      body: {
+        classId: state.classId,
+        studentIds: Array.from(state.selected),
+        message: msg,
+        subjectId: subId
+      }
+    }).then(function (res) {
+      toast(res.queued ? '已发送,课间开始3分钟后弹出' : '已发送');
+      state.selected.clear();
+      renderStudents();
+      renderSel();
+      loadCalls();
+    }).catch(function (e) { toast(e.message); })
+      .then(function () { renderSel(); });
+  }
+
+  // ------------------------------------------------ 管理(班级管理员加老师)
+  function manageableClasses() {
+    var u = state.teacher || {};
+    if (u.role === 'admin') return state.classes;
+    var ids = u.adminClassIds || [];
+    return state.classes.filter(function (c) { return ids.indexOf(c.id) >= 0; });
+  }
+
+  function pick(arr, fn) {
+    for (var i = 0; i < arr.length; i++) { if (fn(arr[i])) return arr[i]; }
+    return null;
+  }
+
+  function loadAdmin() {
+    var list = manageableClasses();
+    if (!list.length) {
+      $('ntList').innerHTML = '<div class="empty">你不是任何班级的管理员</div>';
+      $('ntCount').textContent = '';
+      return;
+    }
+    if (!state.admClassId || !pick(list, function (c) { return c.id === state.admClassId; })) {
+      state.admClassId = list[0].id;
+    }
+    var cls = pick(list, function (c) { return c.id === state.admClassId; });
+    $('ntSub').innerHTML = '<option value="">未指定</option>' + state.subjects.map(function (s) {
+      return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
+    }).join('');
+    $('admTip').textContent = '你在管理「' + cls.name + '」。填好姓名和学科，把登录名和初始密码发给对方即可；对方首次登录会被要求改密。';
+    loadTeachersAdmin();
+  }
+
+  function loadTeachersAdmin() {
+    var cid = state.admClassId;
+    if (!cid) return;
+    api('/api/classes/' + cid + '/teachers').then(function (d) {
+      $('ntCount').textContent = d.teachers.length + ' 位';
+      var box = $('ntList');
+      if (!d.teachers.length) { box.innerHTML = '<div class="empty">还没有老师</div>'; return; }
+      box.innerHTML = d.teachers.map(function (t) {
+        return '<div class="trow"><div class="nm"><b>' + esc(t.name) + '</b>' +
+          (t.subject ? '<span class="sub-pill">' + esc(t.subject) + '</span>' : '<span class="pill init">未指定学科</span>') +
+          (t.isClassAdmin ? '<span class="pill adm">班级管理员</span>' : '') +
+          (t.mustChangePwd ? '<span class="pill init">初始密码</span>' : '') +
+          '<span class="u">' + esc(t.username) + '</span></div>' +
+          '<div class="ops">' +
+          (d.canManage ? '<button class="mini" data-rst="' + t.id + '" data-name="' + esc(t.name) + '">重置密码</button>' : '') +
+          (d.canManage && !t.isClassAdmin
+            ? '<button class="mini danger" data-del="' + t.id + '" data-name="' + esc(t.name) + '">移除</button>' : '') +
+          '</div></div>';
+      }).join('');
+
+      box.querySelectorAll('[data-rst]').forEach(function (b) {
+        b.onclick = function () {
+          var np = prompt('给「' + b.getAttribute('data-name') + '」设新密码（至少 6 位）：', '');
+          if (!np) return;
+          api('/api/teachers/' + b.getAttribute('data-rst'), { method: 'PATCH', body: { password: np } })
+            .then(function () { toast('已重置，请告知本人'); loadTeachersAdmin(); })
+            .catch(function (e) { toast(e.message); });
+        };
+      });
+      box.querySelectorAll('[data-del]').forEach(function (b) {
+        b.onclick = function () {
+          if (!confirm('把「' + b.getAttribute('data-name') + '」从本班移除？')) return;
+          api('/api/teachers/' + b.getAttribute('data-del'), { method: 'DELETE' })
+            .then(function () { toast('已移除'); loadTeachersAdmin(); loadClassesMeta(); })
+            .catch(function (e) { toast(e.message); });
+        };
+      });
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  function loadClassesMeta() {
+    return api('/api/me').then(function (res) {
+      state.classes = res.classes;
+      renderClasses();
+    }).catch(function () {});
+  }
+
+  function addTeacherFromPanel() {
+    var cid = state.admClassId;
+    if (!cid) { toast('没有可管理的班级'); return; }
+    var name = $('ntName').value.trim();
+    if (!name) { toast('请填写老师姓名'); return; }
+    var body = {
+      name: name,
+      subjectId: $('ntSub').value,
+      username: $('ntUser').value.trim(),
+      password: $('ntPwd').value
+    };
+    $('ntAdd').disabled = true;
+    api('/api/classes/' + cid + '/teachers', { method: 'POST', body: body })
+      .then(function (r) {
+        toast('已添加 ' + r.teacher.name + '，登录名 ' + r.teacher.username + ' / ' + r.initPassword);
+        $('ntName').value = '';
+        $('ntUser').value = '';
+        $('ntPwd').value = '';
+        loadTeachersAdmin();
+        loadClassesMeta();
+      })
+      .catch(function (e) { toast(e.message); })
+      .then(function () { $('ntAdd').disabled = false; });
+  }
+
+  // ------------------------------------------------ 事件
+  $('loginBtn').onclick = login;
+  $('pwd').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  $('sendBtn').onclick = send;
+  $('msg').addEventListener('input', function () { state.msg = this.value; renderChips(); });
+
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.onclick = function () {
+      var tab = b.getAttribute('data-tab');
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      state.tab = tab;
+      $('tab-send').classList.toggle('hide', state.tab !== 'send');
+      $('tab-log').classList.toggle('hide', state.tab !== 'log');
+      $('tab-admin').classList.toggle('hide', state.tab !== 'admin');
+      $('footer').classList.toggle('hide', state.tab !== 'send');
+      if (state.tab === 'log') loadCalls();
+      if (state.tab === 'admin') loadAdmin();
+    };
+  });
+
+  $('ntAdd').onclick = addTeacherFromPanel;
+  $('fpBtn').onclick = submitForcePwd;
+  $('fpNew2').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitForcePwd(); });
+  $('logoutBtn').onclick = function () { logout(''); };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.metaKey) send();
+  });
+
+  // ------------------------------------------------ 初始化
+  renderChips();
+  $('uname').value = localStorage.getItem('caller.uname') || '';
+  if (state.token) boot();
+  else $('login').classList.remove('hide');
+
+  // 后台切回前台时重新拉一次,不依赖推送
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.token) { loadCalls(); connectSSE(); }
+  });
+})();
+</script>
+</body>
+</html>

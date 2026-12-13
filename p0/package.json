@@ -1,0 +1,13 @@
+{
+  "name": "classroom-caller",
+  "version": "1.0.0",
+  "private": true,
+  "description": "班级呼叫器 P0：老师手机呼叫班级一体机，课间弹窗、未确认转待办",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
